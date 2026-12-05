@@ -400,14 +400,33 @@ fn load(file: &str, kind: Kind, keep: impl Fn(&str, f32) -> bool) -> Vec<Entry> 
             if !keep(n, size) {
                 return None;
             }
-            let path = match kind {
-                Kind::Vehicle => vec![n.chars().next()?.to_ascii_uppercase().to_string(), n.to_string()],
-                _ => n.split('_').map(str::to_string).collect(),
+            let (name, path) = match kind {
+                // 数据写成 "分类|名字"（可以多层）就按数据分层，否则按用途分组。
+                Kind::Vehicle => {
+                    let parts: Vec<&str> = n.split('|').filter(|p| !p.is_empty()).collect();
+                    match parts.split_last() {
+                        Some((last, group)) if !group.is_empty() => (
+                            last.to_string(),
+                            group.iter().map(|p| p.to_string()).chain([last.to_string()]).collect(),
+                        ),
+                        _ => {
+                            let g = crate::vehicle_groups::group_of(n, size);
+                            (n.to_string(), vec![g.to_string(), n.to_string()])
+                        }
+                    }
+                }
+                _ => (n.to_string(), n.split('_').map(str::to_string).collect()),
             };
-            Some(Entry { name: n.to_string(), hash: u64::from_str_radix(h, 16).ok()?, size, path })
+            Some(Entry { name, hash: u64::from_str_radix(h, 16).ok()?, size, path })
         })
         .collect();
-    v.sort_by(|a, b| a.name.cmp(&b.name));
+    if matches!(kind, Kind::Vehicle) {
+        // 先按分组表的先后，再按名字，同一类排在一起。
+        let rank = |g: &str| crate::vehicle_groups::GROUPS.iter().position(|x| *x == g).unwrap_or(usize::MAX);
+        v.sort_by(|a, b| rank(&a.path[0]).cmp(&rank(&b.path[0])).then_with(|| a.name.cmp(&b.name)));
+    } else {
+        v.sort_by(|a, b| a.name.cmp(&b.name));
+    }
     v.dedup_by(|a, b| a.hash == b.hash);
     v
 }
@@ -509,7 +528,7 @@ fn rebuild(m: &mut Menu) {
 
 fn row_label(m: &Menu, r: &Row) -> String {
     match r {
-        Row::Group(t, n) => format!("{t}  \u{25b8}  ({n})"),
+        Row::Group(t, n) => format!("{}  \u{25b8}  ({n})", crate::lang::tr_dyn(t)),
         Row::Leaf(i) => m.at.and_then(|k| m.cats[k as usize].get(*i)).map_or(String::new(), |e| {
             if m.at == Some(Kind::Vehicle) && crate::spawn::has_unique_variants(e.hash) { format!("{}  +", e.name) } else { e.name.clone() }
         }),

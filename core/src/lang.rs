@@ -25,6 +25,11 @@ pub fn tr(s: &'static str) -> &'static str {
     cur().and_then(|l| l.strings.binary_search_by_key(&s, |e| e.0).ok().map(|i| l.strings[i].1)).unwrap_or(s)
 }
 
+/// 和 tr 一样，但接受运行时拼出来的字符串（分组名之类）。
+pub fn tr_dyn<'a>(s: &'a str) -> &'a str {
+    cur().and_then(|l| l.strings.binary_search_by(|e| e.0.cmp(s)).ok().map(|i| l.strings[i].1)).unwrap_or(s)
+}
+
 pub fn english<R>(f: impl FnOnce() -> R) -> R {
     ENGLISH.with(|e| {
         let was = e.replace(true);

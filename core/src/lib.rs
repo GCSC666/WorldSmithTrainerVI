@@ -42,6 +42,7 @@ mod shot;
 mod spawn;
 mod swap;
 mod toggles;
+mod vehicle_groups;
 mod vmhook;
 mod wallet;
 mod wanted;
